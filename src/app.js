@@ -284,9 +284,12 @@ if (config.env === 'production') {
       res.setHeader('Content-Type', 'application/javascript');
     }
 
-    // Cache build assets for 1 day (index.html intentionally uncached)
+    // Build assets live under a per-upload uuid folder and are never rewritten
+    // (extractWebGLZip refuses to overwrite), so they can be cached for a year
+    // and skip revalidation; a repeat visit no longer re-fetches ~180 MB.
+    // index.html stays uncached.
     if (!f.endsWith('.html')) {
-      res.setHeader('Cache-Control', 'public, max-age=86400');
+      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
     } else {
       res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
     }
