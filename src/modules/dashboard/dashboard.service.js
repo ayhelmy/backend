@@ -18,9 +18,11 @@ const getDepartmentDashboard = require('./department-dashboard.service');
 const getInstructorDashboard = require('./instructor-dashboard.service');
 const getTaDashboard = require('./ta-dashboard.service');
 const getStudentDashboard = require('./student-dashboard.service');
+const getContentDashboard = require('./content-dashboard.service');
 
 const DISPATCH = {
   [ROLES.SUPER_ADMIN]: (actor) => getPlatformDashboard(actor),
+  [ROLES.CONTENT_MANAGER]: (actor) => getContentDashboard(actor),
   [ROLES.INSTITUTION_ADMIN]: async (actor) => getInstitutionDashboard(actor, await resolveScope(actor, ROLES.INSTITUTION_ADMIN)),
   [ROLES.DEPT_MANAGER]: async (actor) => getDepartmentDashboard(actor, await resolveScope(actor, ROLES.DEPT_MANAGER)),
   [ROLES.INSTRUCTOR]: async (actor) => getInstructorDashboard(actor, await resolveScope(actor, ROLES.INSTRUCTOR)),
@@ -36,6 +38,8 @@ exports.getMyDashboard = async (actor) => {
 };
 
 exports.getPlatformDashboard = (actor) => getPlatformDashboard(actor);
+
+exports.getContentDashboard = (actor) => getContentDashboard(actor);
 
 exports.getInstitutionDashboard = async (actor) => {
   const scope = await resolveScope(actor, ROLES.INSTITUTION_ADMIN);

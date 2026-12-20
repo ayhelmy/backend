@@ -213,12 +213,12 @@ const STUDENT_PERMS = [
 
 // content_manager: platform-wide simulation catalog CRUD (create / edit /
 // delete catalogs and simulations, WebGL uploads, thumbnails, steps, click
-// regions). No institution assignment, no user/course management.
+// regions). No institution assignment, no user/course management, and no
+// messages or notifications.
 const CONTENT_MANAGER_PERMS = [
   P.SIM_CATALOGS_MANAGE_GLOBAL, P.INSTITUTIONS_VIEW_OWN,
   P.SIMULATIONS_VIEW_CATALOG, P.SIMULATIONS_VIEW_DEMO,
   P.SIMULATIONS_LAUNCH, P.SIMULATIONS_LAUNCH_DEMO,
-  P.MESSAGES_SEND, P.MESSAGES_VIEW, P.NOTIFICATIONS_VIEW, P.NOTIFICATIONS_MANAGE_OWN,
 ];
 
 const GUEST_PERMS = [

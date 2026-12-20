@@ -19,6 +19,7 @@ router.use(authenticate);
 
 router.get('/me', controller.getMe);
 router.get('/platform', authorize(ROLES.SUPER_ADMIN), controller.getPlatform);
+router.get('/content', authorize(ROLES.CONTENT_MANAGER, ROLES.SUPER_ADMIN), controller.getContent);
 router.get('/institution', authorize(ROLES.INSTITUTION_ADMIN), controller.getInstitution);
 router.get('/department', authorize(ROLES.DEPT_MANAGER), controller.getDepartment);
 router.get('/instructor', authorize(ROLES.INSTRUCTOR), controller.getInstructor);

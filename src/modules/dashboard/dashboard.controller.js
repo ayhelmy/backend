@@ -13,6 +13,7 @@ const wrap = (fn) => async (req, res, next) => {
 
 exports.getMe = wrap(svc.getMyDashboard);
 exports.getPlatform = wrap(svc.getPlatformDashboard);
+exports.getContent = wrap(svc.getContentDashboard);
 exports.getInstitution = wrap(svc.getInstitutionDashboard);
 exports.getDepartment = wrap(svc.getDepartmentDashboard);
 exports.getInstructor = wrap(svc.getInstructorDashboard);

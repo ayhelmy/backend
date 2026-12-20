@@ -25,10 +25,6 @@ WHERE r.name = 'content_manager'
     'simulations.view_catalog',
     'simulations.view_demo',
     'simulations.launch',
-    'simulations.launch_demo',
-    'messages.send',
-    'messages.view',
-    'notifications.view',
-    'notifications.manage_own'
+    'simulations.launch_demo'
   )
 ON CONFLICT DO NOTHING;
