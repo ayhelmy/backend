@@ -337,6 +337,12 @@ exports.create = async (body, actor) => {
     if (SUPER_ONLY_ROLES.includes(role) && !isSuperAdmin) {
       throw ApiError.forbidden(`Only super admins can assign the ${role} role.`);
     }
+    // RoleModel.assignRole silently inserts nothing when the role row is
+    // missing (e.g. its migration was not applied) — fail before creating a
+    // role-less user that can log in but has no permissions.
+    if (!(await RoleModel.findRoleByName(role))) {
+      throw ApiError.badRequest(`Role "${role}" does not exist in the database. Run the database migrations first.`);
+    }
   }
 
   // content_manager accounts (super_admin only, checked above) are created
@@ -555,6 +561,9 @@ exports.assignRole = async (userId, body, actor) => {
     throw ApiError.forbidden('You can only assign roles within your own institution.');
   }
 
+  if (!(await RoleModel.findRoleByName(roleName))) {
+    throw ApiError.badRequest(`Role "${roleName}" does not exist in the database. Run the database migrations first.`);
+  }
   await RoleModel.assignRole(userId, roleName, institutionId, actor.id);
   invalidatePermCache(userId, institutionId);
 
