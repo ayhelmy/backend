@@ -75,7 +75,7 @@ router.get('/:id/departments/:deptId/simulation-catalogs',
 );
 
 router.post('/:id/departments/:deptId/simulation-catalogs',
-  requireAnyPermission('departments.manage', 'simulation_catalogs.manage_global'),
+  requirePermission('departments.manage'),
   requireInstitutionScope(),
   body('catalogId').isUUID().withMessage('catalogId must be a valid UUID'),
   body('includeSubtree').optional().isBoolean(),
@@ -89,7 +89,7 @@ router.post('/:id/departments/:deptId/simulation-catalogs',
 );
 
 router.delete('/:id/departments/:deptId/simulation-catalogs/:catalogId',
-  requireAnyPermission('departments.manage', 'simulation_catalogs.manage_global'),
+  requirePermission('departments.manage'),
   requireInstitutionScope(),
   async (req, res, next) => {
     try {

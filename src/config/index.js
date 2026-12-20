@@ -121,6 +121,9 @@ module.exports = {
   // can sign in immediately. Override in production via env.
   contentManagerDefaultPassword:
     process.env.CONTENT_MANAGER_DEFAULT_PASSWORD || 'ContentManager123!',
+  // Same, for platform_viewer accounts.
+  platformViewerDefaultPassword:
+    process.env.PLATFORM_VIEWER_DEFAULT_PASSWORD || 'PlatformViewer123!',
 
   lti: {
     // Master key used to derive the AES-256-GCM key that encrypts tool

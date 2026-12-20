@@ -14,7 +14,8 @@ const { sendVerificationEmail, sendInviteEmail }              = require('../../u
 const { parsePagination, buildPaginationMeta }               = require('../../utils/pagination');
 const ApiError        = require('../../utils/apiError');
 const { parse: csvParse } = require('csv-parse/sync');
-const { ROLES, ASSIGNABLE_ROLES, SUPER_ONLY_ROLES, ROLE_RANK } = require('../../constants/roles');
+const { ROLES, ASSIGNABLE_ROLES, SUPER_ONLY_ROLES, AUTO_ACTIVE_ROLES, ROLE_RANK } = require('../../constants/roles');
+const { hasPlatformReadAccess } = require('../../utils/access');
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -87,8 +88,9 @@ exports.list = async (query, actor) => {
 
   const isSuperAdmin = actor.roles?.includes(ROLES.SUPER_ADMIN);
   const isDeptManager = actor.roles?.includes(ROLES.DEPT_MANAGER);
+  const platformRead  = isSuperAdmin || hasPlatformReadAccess(actor);
 
-  if (!isSuperAdmin) {
+  if (!platformRead) {
     filterParams.push(actor.institutionId);
     filters.push(`u.institution_id = $${filterParams.length}`);
   }
@@ -117,13 +119,14 @@ exports.list = async (query, actor) => {
   const restrictedRoles = getRestrictedRoles(actor.roles);
   if (restrictedRoles.length > 0) {
     filterParams.push(restrictedRoles);
-    filterParams.push(actor.institutionId ?? null);
+    // Platform readers see every institution, so hide higher roles everywhere.
+    filterParams.push(platformRead ? null : (actor.institutionId ?? null));
     filters.push(`u.id NOT IN (
       SELECT DISTINCT ur_h.user_id
         FROM user_roles ur_h
         JOIN roles r_h ON r_h.id = ur_h.role_id
        WHERE r_h.name = ANY($${filterParams.length - 1})
-         AND (ur_h.institution_id = $${filterParams.length} OR ur_h.institution_id IS NULL)
+         AND ($${filterParams.length}::uuid IS NULL OR ur_h.institution_id = $${filterParams.length} OR ur_h.institution_id IS NULL)
     )`);
   }
 
@@ -265,7 +268,8 @@ exports.getOne = async (id, actor) => {
   if (!user) throw ApiError.notFound('User not found.');
 
   // Scope: non-super-admin cannot see users from other institutions
-  if (!actor.roles?.includes(ROLES.SUPER_ADMIN) && !isSelf) {
+  // (platform_viewer reads every institution).
+  if (!actor.roles?.includes(ROLES.SUPER_ADMIN) && !hasPlatformReadAccess(actor) && !isSelf) {
     if (user.institution_id !== actor.institutionId) {
       throw ApiError.notFound('User not found.');
     }
@@ -307,9 +311,9 @@ exports.create = async (body, actor) => {
   } else if (isSuperAdmin) {
     const emailDomain = normEmail.split('@')[1];
     let inst = emailDomain ? await InstitutionModel.findByEmailDomain(emailDomain) : null;
-    // content_manager is platform-wide — if the email domain matches no
-    // institution, attach the account to the super admin's own institution.
-    if (!inst && role === ROLES.CONTENT_MANAGER && actor.institutionId) {
+    // content_manager / platform_viewer are platform-wide — if the email domain
+    // matches no institution, attach the account to the super admin's own institution.
+    if (!inst && AUTO_ACTIVE_ROLES.includes(role) && actor.institutionId) {
       inst = { id: actor.institutionId };
     }
     if (!inst) {
@@ -345,24 +349,28 @@ exports.create = async (body, actor) => {
     }
   }
 
-  // content_manager accounts (super_admin only, checked above) are created
-  // active with the configured default password: no verification / invite
-  // email, they can sign in straight away.
-  const isContentManager = role === ROLES.CONTENT_MANAGER;
-  const initialPassword  = isContentManager ? config.contentManagerDefaultPassword : randomToken(12);
+  // content_manager / platform_viewer accounts (super_admin only, checked above)
+  // are created active with the configured default password: no verification /
+  // invite email, they can sign in straight away.
+  const isAutoActive     = AUTO_ACTIVE_ROLES.includes(role);
+  const DEFAULT_PASSWORD = {
+    [ROLES.CONTENT_MANAGER]: config.contentManagerDefaultPassword,
+    [ROLES.PLATFORM_VIEWER]: config.platformViewerDefaultPassword,
+  };
+  const initialPassword  = isAutoActive ? DEFAULT_PASSWORD[role] : randomToken(12);
   const passwordHash     = await hashPassword(initialPassword);
 
   const user = await UserModel.create({
     email: normEmail, passwordHash,
     firstName: firstName.trim(), lastName: lastName.trim(),
-    institutionId, status: isContentManager ? 'active' : 'pending',
+    institutionId, status: isAutoActive ? 'active' : 'pending',
   });
 
   if (role) {
     await RoleModel.assignRole(user.id, role, institutionId, actor.id);
   }
 
-  if (!isContentManager) {
+  if (!isAutoActive) {
     const inviteToken = randomToken(32);
     await redis.setex(`pwd_reset:${inviteToken}`, 24 * 60 * 60, user.id);
     sendInviteEmail(user.email, inviteToken).catch(() => {});
@@ -379,7 +387,7 @@ exports.create = async (body, actor) => {
     ...mapUser(user),
     roles: roles.map((r) => ({ id: r.id, name: r.name, label: r.label })),
     // Shown once to the creating super_admin so they can hand it over.
-    ...(isContentManager && { defaultPassword: initialPassword }),
+    ...(isAutoActive && { defaultPassword: initialPassword }),
   };
 };
 
@@ -532,7 +540,7 @@ exports.getRoles = async (id, actor) => {
   if (!user) throw ApiError.notFound('User not found.');
 
   // Cross-institution guard
-  const isSuperAdmin = actor.roles?.includes(ROLES.SUPER_ADMIN);
+  const isSuperAdmin = actor.roles?.includes(ROLES.SUPER_ADMIN) || hasPlatformReadAccess(actor);
   if (!isSelf && !isSuperAdmin && user.institution_id !== actor.institutionId) {
     throw ApiError.notFound('User not found.');
   }

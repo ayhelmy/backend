@@ -176,7 +176,7 @@ async function catalogOverview() {
   }));
 }
 
-module.exports = async function getContentDashboard() {
+async function getContentDashboard() {
   const [simulations, catalogs, recent, attention, rootCatalogs] = await Promise.all([
     simulationCounts(),
     catalogCounts(),
@@ -218,4 +218,12 @@ module.exports = async function getContentDashboard() {
     messages: { unread: 0, recent: [] },
     recent_activity: [],
   };
-};
+}
+
+module.exports = getContentDashboard;
+// Reused by the platform_viewer dashboard.
+module.exports.simulationCounts = simulationCounts;
+module.exports.catalogCounts = catalogCounts;
+module.exports.recentSimulations = recentSimulations;
+module.exports.needsAttention = needsAttention;
+module.exports.catalogOverview = catalogOverview;

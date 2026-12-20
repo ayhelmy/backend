@@ -17,6 +17,7 @@
  */
 
 const ApiError = require('../utils/apiError');
+const { hasPlatformReadAccess } = require('../utils/access');
 
 // ── Role gate ─────────────────────────────────────────────────────────────────
 
@@ -80,6 +81,9 @@ const requireInstitutionScope = (paramName = 'id') => (req, _res, next) => {
 
   const isSuperAdmin = req.user.roles?.includes('super_admin');
   if (isSuperAdmin) return next();
+
+  // platform_viewer may READ any institution; writes stay own-institution only.
+  if ((req.method === 'GET' || req.method === 'HEAD') && hasPlatformReadAccess(req.user)) return next();
 
   const institutionId = req.params[paramName];
   if (institutionId && req.user.institutionId !== institutionId) {

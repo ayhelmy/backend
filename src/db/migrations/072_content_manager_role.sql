@@ -21,7 +21,6 @@ FROM roles r, permissions p
 WHERE r.name = 'content_manager'
   AND p.code IN (
     'simulation_catalogs.manage_global',
-    'institutions.view_own',
     'simulations.view_catalog',
     'simulations.view_demo',
     'simulations.launch',

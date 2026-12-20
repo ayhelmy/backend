@@ -77,6 +77,8 @@ function slugify(name) {
   return name.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 }
 
+const { hasPlatformReadAccess } = require('../../utils/access');
+
 function assertInstAccess(instId, actor) {
   if (!actor.roles?.includes('super_admin') && actor.institutionId !== instId) {
     throw ApiError.forbidden('You can only manage your own institution.');
@@ -171,7 +173,7 @@ exports.create = async (body, actor) => {
 };
 
 exports.getOne = async (id, actor) => {
-  assertInstAccess(id, actor);
+  if (!hasPlatformReadAccess(actor)) assertInstAccess(id, actor);
   const row = await InstitutionModel.findById(id);
   if (!row) throw ApiError.notFound('Institution not found.');
   return mapInstitution(row);

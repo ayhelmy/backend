@@ -74,7 +74,12 @@ async function assertSessionAccess(session, actor) {
 
 // ── start — SIM-03 / max_attempts enforcement ─────────────────────────────────
 
+const { isLaunchBlockedViewer } = require('../../../utils/access');
+
 exports.start = async (body, actor) => {
+  if (isLaunchBlockedViewer(actor)) {
+    throw ApiError.forbidden('Your role can view simulations but cannot launch them.');
+  }
   const { simulationId, courseId, lessonId } = body;
 
   const sim = await loadSimulation(simulationId);

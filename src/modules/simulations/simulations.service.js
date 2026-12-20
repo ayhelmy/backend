@@ -25,11 +25,21 @@ const ApiError       = require('../../utils/apiError');
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-// super_admin and content_manager (simulation_catalogs.manage_global) can see,
-// preview and launch every simulation, including private ones.
+// super_admin, content_manager (manage_global) and platform_viewer (platform
+// read) can see every simulation, including private ones. platform_viewer is
+// blocked from preview / launch separately (assertCanLaunch).
 function canSeeAllSimulations(actor) {
-  return !!actor?.permissions?.includes('simulation_catalogs.manage_global');
+  return !!actor?.permissions?.includes('simulation_catalogs.manage_global') ||
+         hasPlatformReadAccess(actor);
 }
+
+function assertCanLaunch(actor) {
+  if (isLaunchBlockedViewer(actor)) {
+    throw ApiError.forbidden('Your role can view simulations but cannot launch or preview them.');
+  }
+}
+
+const { hasPlatformReadAccess, isLaunchBlockedViewer } = require('../../utils/access');
 
 function assertCanManageGlobal(actor) {
   if (!actor?.permissions?.includes('simulation_catalogs.manage_global')) {
@@ -452,6 +462,7 @@ async function removeSimulationFiles(simId, buildUuid) {
 // ── getPreviewUrl ─────────────────────────────────────────────────────────────
 
 exports.getPreviewUrl = async (id, actor) => {
+  assertCanLaunch(actor);
   const sim = await SimulationModel.findById(id);
   if (!sim) throw ApiError.notFound('Simulation not found.');
 
@@ -623,6 +634,7 @@ exports.demoLaunch = async (id, req) => {
 
 exports.launch = async (id, actor, req) => {
   if (!actor) throw ApiError.unauthorized('Authentication required to launch simulations.');
+  assertCanLaunch(actor);
 
   const sim = await SimulationModel.findById(id);
   if (!sim) throw ApiError.notFound('Simulation not found.');

@@ -213,12 +213,22 @@ const STUDENT_PERMS = [
 
 // content_manager: platform-wide simulation catalog CRUD (create / edit /
 // delete catalogs and simulations, WebGL uploads, thumbnails, steps, click
-// regions). No institution assignment, no user/course management, and no
-// messages or notifications.
+// regions). No institution access or assignment, no user/course management,
+// and no messages or notifications.
 const CONTENT_MANAGER_PERMS = [
-  P.SIM_CATALOGS_MANAGE_GLOBAL, P.INSTITUTIONS_VIEW_OWN,
+  P.SIM_CATALOGS_MANAGE_GLOBAL,
   P.SIMULATIONS_VIEW_CATALOG, P.SIMULATIONS_VIEW_DEMO,
   P.SIMULATIONS_LAUNCH, P.SIMULATIONS_LAUNCH_DEMO,
+];
+
+// platform_viewer: read-only, platform-wide monitoring — institutions, users,
+// departments, catalogs + assignments, simulations, reports and audit logs.
+// No create / update / delete / assign / launch, no messages or notifications.
+const PLATFORM_VIEWER_PERMS = [
+  P.INSTITUTIONS_VIEW_ALL, P.DEPARTMENTS_VIEW, P.USERS_VIEW_ALL,
+  P.SIMULATIONS_VIEW_CATALOG, P.SIMULATIONS_VIEW_DEMO, P.SIM_CATALOGS_VIEW_ASSIGNMENTS,
+  P.PLATFORM_REPORTS_VIEW, P.REPORTS_VIEW_PLATFORM,
+  P.PLATFORM_AUDIT_VIEW, P.AUDIT_VIEW_PLATFORM,
 ];
 
 const GUEST_PERMS = [
@@ -234,4 +244,5 @@ module.exports = {
   STUDENT_PERMS,
   GUEST_PERMS,
   CONTENT_MANAGER_PERMS,
+  PLATFORM_VIEWER_PERMS,
 };

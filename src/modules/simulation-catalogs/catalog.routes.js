@@ -49,6 +49,8 @@ const canView   = requireAnyPermission(
 const canManage = requirePermission('simulation_catalogs.manage_global');
 // Institution assignment stays super_admin-only (content_manager has manage_global but must not assign).
 const superOnly = authorize('super_admin');
+// Read-only view of assignments: super_admin + platform_viewer.
+const canViewAssignments = authorize('super_admin', 'platform_viewer');
 
 // ── Read (any authenticated user with view permission) ────────────────────────
 router.get('/tree',          canView, c.getTree);
@@ -92,7 +94,7 @@ router.post('/:id/items',                  canManage, v.addItem, validate, c.add
 router.delete('/:id/items/:simulationId',  canManage, c.removeItem);
 
 // ── Institution assignment ────────────────────────────────────────────────────
-router.get('/:id/institutions',                                        superOnly, c.listAssignedInstitutions);
+router.get('/:id/institutions',                                        canViewAssignments, c.listAssignedInstitutions);
 router.post('/:id/institutions',                                       superOnly, v.assignToInstitution, validate, c.assignToInstitution);
 // Impact preview — must come BEFORE /:institutionId DELETE to avoid param shadowing
 router.get('/:id/institutions/:institutionId/unassign-impact',         superOnly, c.getUnassignImpact);

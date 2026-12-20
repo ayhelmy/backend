@@ -17,6 +17,7 @@ const fs            = require('fs');
 const { pool }      = require('../../config/database');
 const config        = require('../../config');
 const { SimulationCatalogModel, SimulationModel, AuditModel, SimulationClickRegionModel, SimulationStepModel } = require('../../db/models');
+const { hasPlatformReadAccess } = require('../../utils/access');
 const ApiError      = require('../../utils/apiError');
 const webglSvc      = require('../simulations/webgl.service');
 const { getImageDimensions } = require('../../utils/imageDimensions');
@@ -162,11 +163,13 @@ function requireManageGlobal(actor) {
   }
 }
 
-// Platform-wide catalog view: super_admin and content_manager (anyone holding
-// simulation_catalogs.manage_global) see the full tree, not just what is
+// Platform-wide catalog view (READ only): super_admin, content_manager and
+// platform_viewer see the full tree, not just what is
 // assigned to their own institution.
 function hasGlobalCatalogAccess(actor) {
-  return !!actor?.permissions?.includes('simulation_catalogs.manage_global');
+  // manage_global: super_admin, content_manager. Platform read: platform_viewer.
+  return !!actor?.permissions?.includes('simulation_catalogs.manage_global') ||
+         hasPlatformReadAccess(actor);
 }
 exports.hasGlobalCatalogAccess = hasGlobalCatalogAccess;
 
@@ -243,7 +246,7 @@ exports.getDemoTree = async () => {
 exports.getInstitutionTree = async (institutionId, actor) => {
   requireViewAccess(actor);
 
-  if (!actor.roles?.includes('super_admin') && institutionId !== actor.institutionId) {
+  if (!actor.roles?.includes('super_admin') && !hasPlatformReadAccess(actor) && institutionId !== actor.institutionId) {
     throw ApiError.forbidden('You can only view catalogs for your own institution.');
   }
 
@@ -601,7 +604,8 @@ exports.platformAssignmentOverview = async () => {
 };
 
 exports.listAssignedInstitutions = async (catalogId, actor) => {
-  requireInstitutionAssign(actor);
+  // Read: super_admin, or platform_viewer (simulation_catalogs.view_assignments).
+  if (!actor?.permissions?.includes('simulation_catalogs.view_assignments')) requireInstitutionAssign(actor);
   const catalog = await SimulationCatalogModel.findById(catalogId);
   if (!catalog) throw ApiError.notFound('Simulation catalog not found.');
 
@@ -625,7 +629,7 @@ exports.listAssignedInstitutions = async (catalogId, actor) => {
 exports.listForInstitution = async (institutionId, actor) => {
   requireViewAccess(actor);
 
-  if (!actor.roles?.includes('super_admin') && institutionId !== actor.institutionId) {
+  if (!actor.roles?.includes('super_admin') && !hasPlatformReadAccess(actor) && institutionId !== actor.institutionId) {
     throw ApiError.forbidden('You can only view catalogs for your own institution.');
   }
 
@@ -1074,8 +1078,9 @@ exports.createWebGLSimulationInCatalog = async (catalogId, body, file, actor) =>
 // ─────────────────────────────────────────────────────────────────────────────
 
 function requireDeptCatalogManage(actor) {
-  const ok = actor?.permissions?.includes('simulation_catalogs.manage_global') ||
-             actor?.permissions?.includes('departments.manage');
+  // Department assignment is institution management: departments.manage only
+  // (super_admin holds it). manage_global (content_manager) is NOT enough.
+  const ok = actor?.permissions?.includes('departments.manage');
   if (!ok) throw ApiError.forbidden('Missing permission: departments.manage.');
 }
 
@@ -1176,7 +1181,8 @@ exports.listDepartmentCatalogAssignments = async (deptId, actor) => {
   );
   if (!dept) throw ApiError.notFound('Department not found.');
 
-  if (!actor.roles?.includes('super_admin') && dept.institution_id !== actor.institutionId) {
+  // Read path: platform_viewer may view any institution's departments.
+  if (!actor.roles?.includes('super_admin') && !hasPlatformReadAccess(actor) && dept.institution_id !== actor.institutionId) {
     throw ApiError.notFound('Department not found.');
   }
 
