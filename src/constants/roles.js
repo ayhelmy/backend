@@ -3,6 +3,7 @@
 const ROLES = Object.freeze({
   SUPER_ADMIN:        'super_admin',
   INSTITUTION_ADMIN:  'institution_admin',
+  CONTENT_MANAGER:    'content_manager',
   DEPT_MANAGER:       'dept_manager',
   INSTRUCTOR:         'instructor',
   TEACHING_ASSISTANT: 'teaching_assistant',
@@ -21,7 +22,7 @@ const ASSIGNABLE_ROLES = [
 ];
 
 // Roles only super_admin can assign
-const SUPER_ONLY_ROLES = [ROLES.SUPER_ADMIN];
+const SUPER_ONLY_ROLES = [ROLES.SUPER_ADMIN, ROLES.CONTENT_MANAGER];
 
 // Numeric rank — lower number means higher privilege in the hierarchy.
 // Used to pick a user's "highest active role" (e.g. dashboard routing) and to
@@ -29,6 +30,9 @@ const SUPER_ONLY_ROLES = [ROLES.SUPER_ADMIN];
 const ROLE_RANK = {
   [ROLES.SUPER_ADMIN]:        0,
   [ROLES.INSTITUTION_ADMIN]:  1,
+  // Platform-wide simulation catalog editor. Ranked above institution_admin
+  // so institution admins can neither see nor edit content-manager accounts.
+  [ROLES.CONTENT_MANAGER]:    0.5,
   [ROLES.DEPT_MANAGER]:       2,
   [ROLES.INSTRUCTOR]:         3,
   [ROLES.TEACHING_ASSISTANT]: 4,

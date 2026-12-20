@@ -28,7 +28,7 @@ const { Router }            = require('express');
 const simulationsController = require('./simulations.controller');
 const authenticate          = require('../../middleware/authenticate');
 const { optionalAuth }      = require('../../middleware/scopeGuards');
-const { requirePermission, requireAnyPermission } = require('../../middleware/authorize');
+const { authorize, requirePermission } = require('../../middleware/authorize');
 const validate              = require('../../middleware/validate');
 const v                     = require('./simulations.validators');
 
@@ -47,14 +47,14 @@ router.get('/',        optionalAuth, simulationsController.list);
 router.get('/:id',     optionalAuth, simulationsController.getOne);
 router.get('/:id/preview', optionalAuth, simulationsController.preview);
 
-// ── Management (super_admin only) ─────────────────────────────────────────────
+// ── Management (super_admin + content_manager) ─────────────────────────────────────────
 router.post('/',     authenticate, requirePermission('simulation_catalogs.manage_global'), v.create, validate, simulationsController.create);
 router.patch('/:id', authenticate, requirePermission('simulation_catalogs.manage_global'), v.update, validate, simulationsController.update);
 router.get('/:id/delete-impact', authenticate, requirePermission('simulation_catalogs.manage_global'), simulationsController.deleteImpact);
 router.delete('/:id',authenticate, requirePermission('simulation_catalogs.manage_global'), simulationsController.remove);
 
-// ── Legacy institution-level assignment ───────────────────────────────────────
-router.post('/:id/institutions/:instId',   authenticate, requireAnyPermission('simulation_catalogs.assign_to_institution', 'simulation_catalogs.manage_global'), simulationsController.assignToInstitution);
-router.delete('/:id/institutions/:instId', authenticate, requireAnyPermission('simulation_catalogs.assign_to_institution', 'simulation_catalogs.manage_global'), simulationsController.revokeFromInstitution);
+// ── Legacy institution-level assignment (super_admin only) ───────────────────────────────────────
+router.post('/:id/institutions/:instId',   authenticate, authorize('super_admin'), simulationsController.assignToInstitution);
+router.delete('/:id/institutions/:instId', authenticate, authorize('super_admin'), simulationsController.revokeFromInstitution);
 
 module.exports = router;

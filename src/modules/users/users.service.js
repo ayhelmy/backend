@@ -7,6 +7,7 @@
 
 const { pool }        = require('../../config/database');
 const redis           = require('../../config/redis');
+const config          = require('../../config');
 const { UserModel, RoleModel, AuditModel, InstitutionModel } = require('../../db/models');
 const { hashPassword, comparePassword, randomToken }         = require('../../utils/crypto');
 const { sendVerificationEmail, sendInviteEmail }              = require('../../utils/email');
@@ -305,7 +306,12 @@ exports.create = async (body, actor) => {
     institutionId = body.institutionId;
   } else if (isSuperAdmin) {
     const emailDomain = normEmail.split('@')[1];
-    const inst = emailDomain ? await InstitutionModel.findByEmailDomain(emailDomain) : null;
+    let inst = emailDomain ? await InstitutionModel.findByEmailDomain(emailDomain) : null;
+    // content_manager is platform-wide — if the email domain matches no
+    // institution, attach the account to the super admin's own institution.
+    if (!inst && role === ROLES.CONTENT_MANAGER && actor.institutionId) {
+      inst = { id: actor.institutionId };
+    }
     if (!inst) {
       throw ApiError.badRequest(
         'Cannot resolve institution from this email domain. Provide institutionId explicitly.',
@@ -324,15 +330,6 @@ exports.create = async (body, actor) => {
     throw ApiError.badRequest(`${institution.name} has reached its maximum user limit (${institution.max_users}).`);
   }
 
-  const tempPassword = randomToken(12);
-  const passwordHash = await hashPassword(tempPassword);
-
-  const user = await UserModel.create({
-    email: normEmail, passwordHash,
-    firstName: firstName.trim(), lastName: lastName.trim(),
-    institutionId, status: 'pending',
-  });
-
   if (role) {
     if (!VALID_ASSIGNABLE_ROLES.includes(role)) {
       throw ApiError.badRequest(`Invalid role "${role}". Valid roles: ${VALID_ASSIGNABLE_ROLES.join(', ')}`);
@@ -340,12 +337,30 @@ exports.create = async (body, actor) => {
     if (SUPER_ONLY_ROLES.includes(role) && !isSuperAdmin) {
       throw ApiError.forbidden(`Only super admins can assign the ${role} role.`);
     }
+  }
+
+  // content_manager accounts (super_admin only, checked above) are created
+  // active with the configured default password: no verification / invite
+  // email, they can sign in straight away.
+  const isContentManager = role === ROLES.CONTENT_MANAGER;
+  const initialPassword  = isContentManager ? config.contentManagerDefaultPassword : randomToken(12);
+  const passwordHash     = await hashPassword(initialPassword);
+
+  const user = await UserModel.create({
+    email: normEmail, passwordHash,
+    firstName: firstName.trim(), lastName: lastName.trim(),
+    institutionId, status: isContentManager ? 'active' : 'pending',
+  });
+
+  if (role) {
     await RoleModel.assignRole(user.id, role, institutionId, actor.id);
   }
 
-  const inviteToken = randomToken(32);
-  await redis.setex(`pwd_reset:${inviteToken}`, 24 * 60 * 60, user.id);
-  sendInviteEmail(user.email, inviteToken).catch(() => {});
+  if (!isContentManager) {
+    const inviteToken = randomToken(32);
+    await redis.setex(`pwd_reset:${inviteToken}`, 24 * 60 * 60, user.id);
+    sendInviteEmail(user.email, inviteToken).catch(() => {});
+  }
 
   await AuditModel.log({
     institutionId, actorId: actor.id, actorEmail: actor.email,
@@ -354,7 +369,12 @@ exports.create = async (body, actor) => {
   });
 
   const roles = role ? await RoleModel.getUserRolesWithPermissions(user.id, institutionId) : [];
-  return { ...mapUser(user), roles: roles.map((r) => ({ id: r.id, name: r.name, label: r.label })) };
+  return {
+    ...mapUser(user),
+    roles: roles.map((r) => ({ id: r.id, name: r.name, label: r.label })),
+    // Shown once to the creating super_admin so they can hand it over.
+    ...(isContentManager && { defaultPassword: initialPassword }),
+  };
 };
 
 // ── update ────────────────────────────────────────────────────────────────────

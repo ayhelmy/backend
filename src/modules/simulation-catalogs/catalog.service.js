@@ -5,6 +5,7 @@
  *
  * Tree access rules:
  *   super_admin       — full CRUD; full tree; any institution
+ *   content_manager   — full catalog/simulation CRUD; full tree; NO institution assignment
  *   institution_admin — read assigned subtree only; no write
  *   instructor        — read assigned subtree for own institution
  *   student/TA        — no direct catalog access (simulations reached via course lessons)
@@ -161,6 +162,22 @@ function requireManageGlobal(actor) {
   }
 }
 
+// Platform-wide catalog view: super_admin and content_manager (anyone holding
+// simulation_catalogs.manage_global) see the full tree, not just what is
+// assigned to their own institution.
+function hasGlobalCatalogAccess(actor) {
+  return !!actor?.permissions?.includes('simulation_catalogs.manage_global');
+}
+exports.hasGlobalCatalogAccess = hasGlobalCatalogAccess;
+
+// Institution assignment is super_admin-only (content_manager is excluded on purpose).
+function requireInstitutionAssign(actor) {
+  if (!actor?.roles?.includes('super_admin') &&
+      !actor?.permissions?.includes('simulation_catalogs.assign_to_institution')) {
+    throw ApiError.forbidden('Missing required permission: simulation_catalogs.assign_to_institution.');
+  }
+}
+
 function requireViewAccess(actor) {
   const ok = actor?.permissions?.includes('simulation_catalogs.manage_global') ||
              actor?.permissions?.includes('simulation_catalogs.view_assigned')  ||
@@ -180,7 +197,7 @@ function requireViewAccess(actor) {
 exports.getTree = async (query, actor) => {
   requireViewAccess(actor);
 
-  if (actor.roles?.includes('super_admin')) {
+  if (hasGlobalCatalogAccess(actor)) {
     const flat = await SimulationCatalogModel.getFullTree({
       visibility:    query.visibility,
       institutionId: query.institutionId,
@@ -203,7 +220,7 @@ exports.getSubtree = async (id, actor) => {
   const catalog = await SimulationCatalogModel.findById(id);
   if (!catalog) throw ApiError.notFound('Simulation catalog not found.');
 
-  if (!actor.roles?.includes('super_admin')) {
+  if (!hasGlobalCatalogAccess(actor)) {
     const allowed = await isCatalogAssignedToInstitution(id, actor.institutionId);
     if (!allowed) throw ApiError.notFound('Simulation catalog not found.');
   }
@@ -284,7 +301,7 @@ exports.getCatalog = async (id, actor) => {
   const catalog = await SimulationCatalogModel.findById(id);
   if (!catalog) throw ApiError.notFound('Simulation catalog not found.');
 
-  if (!actor.roles?.includes('super_admin')) {
+  if (!hasGlobalCatalogAccess(actor)) {
     const allowed = await isCatalogAssignedToInstitution(id, actor.institutionId);
     if (!allowed) throw ApiError.notFound('Simulation catalog not found.');
   }
@@ -434,9 +451,7 @@ exports.removeItem = async (catalogId, simulationId, actor) => {
 // ─────────────────────────────────────────────────────────────────────────────
 
 exports.assignToInstitution = async (catalogId, body, actor) => {
-  const canAssign = actor?.permissions?.includes('simulation_catalogs.assign_to_institution') ||
-                    actor?.permissions?.includes('simulation_catalogs.manage_global');
-  if (!canAssign) throw ApiError.forbidden('Missing required permission: simulation_catalogs.assign_to_institution.');
+  requireInstitutionAssign(actor);
 
   const catalog = await SimulationCatalogModel.findById(catalogId);
   if (!catalog) throw ApiError.notFound('Simulation catalog not found.');
@@ -586,7 +601,7 @@ exports.platformAssignmentOverview = async () => {
 };
 
 exports.listAssignedInstitutions = async (catalogId, actor) => {
-  requireManageGlobal(actor);
+  requireInstitutionAssign(actor);
   const catalog = await SimulationCatalogModel.findById(catalogId);
   if (!catalog) throw ApiError.notFound('Simulation catalog not found.');
 
@@ -720,7 +735,7 @@ exports.getCatalogSimulations = async (catalogId, query, actor) => {
   const catalog = await SimulationCatalogModel.findById(catalogId);
   if (!catalog) throw ApiError.notFound('Simulation catalog not found.');
 
-  if (!actor.roles?.includes('super_admin')) {
+  if (!hasGlobalCatalogAccess(actor)) {
     const allowed = await isCatalogAssignedToInstitution(catalogId, actor.institutionId);
     if (!allowed) throw ApiError.notFound('Simulation catalog not found.');
   }

@@ -28,7 +28,7 @@ const { Router } = require('express');
 const c           = require('./catalog.controller');
 const chunked     = require('./chunked-upload');
 const authenticate     = require('../../middleware/authenticate');
-const { requirePermission, requireAnyPermission } = require('../../middleware/authorize');
+const { authorize, requirePermission, requireAnyPermission } = require('../../middleware/authorize');
 const validate         = require('../../middleware/validate');
 const v                = require('./catalog.validators');
 const { handleZipUpload, handleImageUpload, handleClickRegionsUpload } = require('../../middleware/upload');
@@ -47,6 +47,8 @@ const canView   = requireAnyPermission(
   'simulations.view_catalog',
 );
 const canManage = requirePermission('simulation_catalogs.manage_global');
+// Institution assignment stays super_admin-only (content_manager has manage_global but must not assign).
+const superOnly = authorize('super_admin');
 
 // ── Read (any authenticated user with view permission) ────────────────────────
 router.get('/tree',          canView, c.getTree);
@@ -90,10 +92,10 @@ router.post('/:id/items',                  canManage, v.addItem, validate, c.add
 router.delete('/:id/items/:simulationId',  canManage, c.removeItem);
 
 // ── Institution assignment ────────────────────────────────────────────────────
-router.get('/:id/institutions',                                        canManage, c.listAssignedInstitutions);
-router.post('/:id/institutions',                                       canManage, v.assignToInstitution, validate, c.assignToInstitution);
+router.get('/:id/institutions',                                        superOnly, c.listAssignedInstitutions);
+router.post('/:id/institutions',                                       superOnly, v.assignToInstitution, validate, c.assignToInstitution);
 // Impact preview — must come BEFORE /:institutionId DELETE to avoid param shadowing
-router.get('/:id/institutions/:institutionId/unassign-impact',         canManage, c.getUnassignImpact);
-router.delete('/:id/institutions/:institutionId',                      canManage, c.revokeFromInstitution);
+router.get('/:id/institutions/:institutionId/unassign-impact',         superOnly, c.getUnassignImpact);
+router.delete('/:id/institutions/:institutionId',                      superOnly, c.revokeFromInstitution);
 
 module.exports = router;

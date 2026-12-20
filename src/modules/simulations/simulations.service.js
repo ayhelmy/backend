@@ -25,6 +25,12 @@ const ApiError       = require('../../utils/apiError');
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
+// super_admin and content_manager (simulation_catalogs.manage_global) can see,
+// preview and launch every simulation, including private ones.
+function canSeeAllSimulations(actor) {
+  return !!actor?.permissions?.includes('simulation_catalogs.manage_global');
+}
+
 function assertCanManageGlobal(actor) {
   if (!actor?.permissions?.includes('simulation_catalogs.manage_global')) {
     throw ApiError.forbidden('Missing required permission: simulation_catalogs.manage_global.');
@@ -82,7 +88,7 @@ function resolveWebGLLaunchUrl(sim, req) {
 exports.list = async (query, actor) => {
   const { page, limit, offset } = parsePagination(query);
   const isGuest      = !actor;
-  const isSuperAdmin = actor?.roles?.includes('super_admin');
+  const hasGlobalAccess = canSeeAllSimulations(actor);
   const scope        = query.scope; // 'assigned' | 'demo' | undefined
 
   let rows;
@@ -101,8 +107,8 @@ exports.list = async (query, actor) => {
     );
     rows = result.rows;
 
-  } else if (isSuperAdmin) {
-    // Super admin sees everything
+  } else if (hasGlobalAccess) {
+    // super_admin / content_manager see everything
     const filters = ['deleted_at IS NULL'];
     const params  = [];
     if (query.status) { params.push(query.status); filters.push(`status = $${params.length}`); }
@@ -237,7 +243,7 @@ exports.getOne = async (id, actor) => {
   if (!sim) throw ApiError.notFound('Simulation not found.');
 
   const isGuest      = !actor;
-  const isSuperAdmin = actor?.roles?.includes('super_admin');
+  const hasGlobalAccess = canSeeAllSimulations(actor);
 
   if (isGuest) {
     if (!['demo_public', 'demo_and_institution'].includes(sim.visibility)) {
@@ -246,11 +252,11 @@ exports.getOne = async (id, actor) => {
     return { ...mapSim(sim), ...(await getDiscipline(id)) };
   }
 
-  if (sim.visibility === 'private' && !isSuperAdmin) {
+  if (sim.visibility === 'private' && !hasGlobalAccess) {
     throw ApiError.notFound('Simulation not found.');
   }
 
-  if (!isSuperAdmin && sim.visibility === 'institution') {
+  if (!hasGlobalAccess && sim.visibility === 'institution') {
     const assigned = await SimulationCatalogModel.isSimulationAssignedToInstitution(
       id, actor.institutionId,
     );
@@ -450,15 +456,15 @@ exports.getPreviewUrl = async (id, actor) => {
   if (!sim) throw ApiError.notFound('Simulation not found.');
 
   const isGuest      = !actor;
-  const isSuperAdmin = actor?.roles?.includes('super_admin');
+  const hasGlobalAccess = canSeeAllSimulations(actor);
 
   if (isGuest && !['demo_public', 'demo_and_institution'].includes(sim.visibility)) {
     throw ApiError.notFound('Simulation not found.');
   }
-  if (!isGuest && !isSuperAdmin && sim.visibility === 'private') {
+  if (!isGuest && !hasGlobalAccess && sim.visibility === 'private') {
     throw ApiError.notFound('Simulation not found.');
   }
-  if (!isGuest && !isSuperAdmin && sim.visibility === 'institution') {
+  if (!isGuest && !hasGlobalAccess && sim.visibility === 'institution') {
     const assigned = await SimulationCatalogModel.isSimulationAssignedToInstitution(
       id, actor.institutionId,
     );
@@ -646,8 +652,8 @@ exports.launch = async (id, actor, req) => {
     scoringConfig: sim.scoring_config,
   });
 
-  const isSuperAdmin = actor.roles?.includes('super_admin');
-  if (isSuperAdmin) {
+  const hasGlobalAccess = canSeeAllSimulations(actor);
+  if (hasGlobalAccess) {
     await AuditModel.log({
       institutionId: actor.institutionId, actorId: actor.id, actorEmail: actor.email,
       action: 'simulation.launch', entityType: 'Simulation', entityId: sim.id,
@@ -714,8 +720,8 @@ exports.launch = async (id, actor, req) => {
 // catalog-based logic by using the simulation's existing catalog membership.
 
 exports.assignToInstitution = async (simId, instId, actor) => {
-  if (!actor?.permissions?.includes('simulation_catalogs.assign_to_institution') &&
-      !actor?.permissions?.includes('simulation_catalogs.manage_global')) {
+  if (!actor?.roles?.includes('super_admin') &&
+      !actor?.permissions?.includes('simulation_catalogs.assign_to_institution')) {
     throw ApiError.forbidden('Missing required permission: simulation_catalogs.assign_to_institution.');
   }
 
@@ -742,8 +748,8 @@ exports.assignToInstitution = async (simId, instId, actor) => {
 };
 
 exports.revokeFromInstitution = async (simId, instId, actor) => {
-  if (!actor?.permissions?.includes('simulation_catalogs.assign_to_institution') &&
-      !actor?.permissions?.includes('simulation_catalogs.manage_global')) {
+  if (!actor?.roles?.includes('super_admin') &&
+      !actor?.permissions?.includes('simulation_catalogs.assign_to_institution')) {
     throw ApiError.forbidden('Missing required permission: simulation_catalogs.assign_to_institution.');
   }
 

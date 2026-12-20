@@ -116,6 +116,12 @@ module.exports = {
   // server-side auth guard (proxy.ts) to see the session cookie at all.
   cookieDomain: process.env.COOKIE_DOMAIN || undefined,
 
+  // Default password given to content_manager accounts that a super_admin
+  // creates. These accounts are created active (no email verification) and
+  // can sign in immediately. Override in production via env.
+  contentManagerDefaultPassword:
+    process.env.CONTENT_MANAGER_DEFAULT_PASSWORD || 'ContentManager123!',
+
   lti: {
     // Master key used to derive the AES-256-GCM key that encrypts tool
     // signing-key private material at rest — see utils/lti-key-crypto.js.
