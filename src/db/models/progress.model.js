@@ -148,6 +148,29 @@ const ProgressModel = {
     };
   },
 
+  /**
+   * Per-course lesson progress for a student, computed the same way as the
+   * course journey (published modules + published lessons, completions from
+   * lesson_completions) so the dashboard matches the course page.
+   */
+  async journeyProgressForUser(userId, courseIds) {
+    if (!courseIds?.length) return [];
+    const { rows } = await pool.query(
+      `SELECT cm.course_id,
+              COUNT(l.id)::INTEGER                                   AS total,
+              COUNT(l.id) FILTER (WHERE lc.lesson_id IS NOT NULL)::INTEGER AS completed,
+              COUNT(l.id) FILTER (WHERE l.is_required)::INTEGER      AS required_total,
+              COUNT(l.id) FILTER (WHERE l.is_required AND lc.lesson_id IS NOT NULL)::INTEGER AS required_completed
+         FROM course_modules cm
+         JOIN lessons l ON l.module_id = cm.id AND l.is_published = TRUE
+         LEFT JOIN lesson_completions lc ON lc.lesson_id = l.id AND lc.user_id = $1
+        WHERE cm.course_id = ANY($2) AND cm.is_published = TRUE
+        GROUP BY cm.course_id`,
+      [userId, courseIds],
+    );
+    return rows;
+  },
+
   /** Snapshot of all progress for a student — used by dashboard PRG-05 widget. */
   async dashboardSnapshot(userId) {
     const { rows } = await pool.query(

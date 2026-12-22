@@ -28,7 +28,7 @@ module.exports = async function getStudentDashboard(actor, scope) {
 
   const [
     lessonStatus, quizzesDue, quizAttemptsTotal, simSummary, progressSnapshot,
-    unreadNotifications, unreadMessages, recentActivity,
+    unreadNotifications, unreadMessages, recentActivity, journeyProgress,
   ] = await Promise.all([
     ProgressModel.countLessonStatusForUser(actor.id, courseIds),
     QuizModel.listDueForStudent(actor.id, courseIds, { limit: 10 }),
@@ -38,7 +38,24 @@ module.exports = async function getStudentDashboard(actor, scope) {
     NotificationModel.unreadCount(actor.id),
     MailModel.unreadCount(actor.id),
     activityService.getRecentActivity({ courseIds, studentId: actor.id, limit: 20 }),
+    ProgressModel.journeyProgressForUser(actor.id, courseIds),
   ]);
+
+  // Live progress from lesson completions — the same numbers the course page shows.
+  // course_progress is only refreshed by the legacy lesson_progress flow, so it goes stale.
+  const journeyByCourseId = new Map(journeyProgress.map((p) => [p.course_id, p]));
+  const percentFor = (courseId) => {
+    const j = journeyByCourseId.get(courseId);
+    if (j) return j.total > 0 ? Math.round((j.completed / j.total) * 100) : 0;
+    const legacy = progressByCourseId.get(courseId);
+    return legacy?.completion_pct != null ? Number(legacy.completion_pct) : null;
+  };
+  if (journeyProgress.length) {
+    const reqTotal = journeyProgress.reduce((s, j) => s + j.required_total, 0);
+    const reqDone = journeyProgress.reduce((s, j) => s + j.required_completed, 0);
+    lessonStatus.completed = reqDone;
+    lessonStatus.pending = reqTotal - reqDone;
+  }
 
   const progressByCourseId = new Map(progressSnapshot.map((p) => [p.course_id, p]));
   const grades = await Promise.all(courseIds.map((id) => GradeModel.weightedCourseGrade(id, actor.id)));
@@ -69,10 +86,9 @@ module.exports = async function getStudentDashboard(actor, scope) {
     },
     sections: {
       myCourses: courses.map((c) => {
-        const progress = progressByCourseId.get(c.id);
         return {
           id: c.id, title: c.title, instructorName: c.instructorName ?? null,
-          progressPercentage: progress?.completion_pct !== undefined ? Number(progress.completion_pct) : null,
+          progressPercentage: percentFor(c.id),
           latestGrade: gradeByCourseId.get(c.id) !== null && gradeByCourseId.get(c.id) !== undefined
             ? Number(gradeByCourseId.get(c.id)) : null,
         };
