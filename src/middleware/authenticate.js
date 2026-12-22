@@ -26,6 +26,15 @@ async function loadPermissions(userId, institutionId) {
   return perms;
 }
 
+// Requests a user with must_change_password may still make.
+function isAllowedDuringPasswordChange(req) {
+  const path = (req.originalUrl || '').split('?')[0];
+  if (req.method === 'GET' && /\/auth\/me$/.test(path)) return true;
+  if (req.method === 'POST' && /\/auth\/logout$/.test(path)) return true;
+  const m = req.method === 'PATCH' && path.match(/\/users\/([^/]+)\/password$/);
+  return !!m && m[1] === req.user.id;
+}
+
 const authenticate = async (req, _res, next) => {
   try {
     const authHeader = req.headers.authorization;
@@ -45,7 +54,14 @@ const authenticate = async (req, _res, next) => {
       institutionId: payload.institutionId ?? null,
       roles:         payload.roles || [],
       permissions,
+      mustChangePassword: !!payload.mustChangePassword,
     };
+
+    // First login with a default / admin-set password: only the password-change
+    // flow is allowed until the user picks their own password.
+    if (req.user.mustChangePassword && !isAllowedDuringPasswordChange(req)) {
+      throw new ApiError(403, 'You must change your password before continuing.', 'PASSWORD_CHANGE_REQUIRED');
+    }
 
     next();
   } catch (err) {

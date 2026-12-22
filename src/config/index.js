@@ -124,6 +124,11 @@ module.exports = {
   // Same, for platform_viewer accounts.
   platformViewerDefaultPassword:
     process.env.PLATFORM_VIEWER_DEFAULT_PASSWORD || 'PlatformViewer123!',
+  // Default password for every other account a super_admin creates. Like the
+  // two above, the account is active immediately (no verification email) and
+  // the user changes it later from Settings → Account.
+  defaultUserPassword:
+    process.env.DEFAULT_USER_PASSWORD || 'Welcome123!',
 
   lti: {
     // Master key used to derive the AES-256-GCM key that encrypts tool

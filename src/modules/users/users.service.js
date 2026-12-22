@@ -309,8 +309,10 @@ exports.create = async (body, actor) => {
   if (isSuperAdmin && body.institutionId) {
     institutionId = body.institutionId;
   } else if (isSuperAdmin) {
+    // Assign the institution whose email domains include this address's domain
+    // (exact domain first, then parent domains: student.cu.edu.eg → cu.edu.eg).
     const emailDomain = normEmail.split('@')[1];
-    let inst = emailDomain ? await InstitutionModel.findByEmailDomain(emailDomain) : null;
+    let inst = emailDomain ? await InstitutionModel.findByEmailDomainOrParent(emailDomain) : null;
     // content_manager / platform_viewer are platform-wide — if the email domain
     // matches no institution, attach the account to the super admin's own institution.
     if (!inst && AUTO_ACTIVE_ROLES.includes(role) && actor.institutionId) {
@@ -318,7 +320,8 @@ exports.create = async (body, actor) => {
     }
     if (!inst) {
       throw ApiError.badRequest(
-        'Cannot resolve institution from this email domain. Provide institutionId explicitly.',
+        `No active institution uses the email domain "${emailDomain}". `
+        + 'Add this domain to the institution (Institutions → Domains) or choose the institution explicitly.',
       );
     }
     institutionId = inst.id;
@@ -349,21 +352,27 @@ exports.create = async (body, actor) => {
     }
   }
 
-  // content_manager / platform_viewer accounts (super_admin only, checked above)
-  // are created active with the configured default password: no verification /
-  // invite email, they can sign in straight away.
-  const isAutoActive     = AUTO_ACTIVE_ROLES.includes(role);
+  // Accounts created by a super_admin (and every content_manager /
+  // platform_viewer, which only super_admin can create) are active straight
+  // away with a default password: no verification / invite email. The user
+  // changes the password later in Settings → Account. Accounts created by other
+  // admins keep the invite-email flow.
+  const isAutoActive     = isSuperAdmin || AUTO_ACTIVE_ROLES.includes(role);
   const DEFAULT_PASSWORD = {
     [ROLES.CONTENT_MANAGER]: config.contentManagerDefaultPassword,
     [ROLES.PLATFORM_VIEWER]: config.platformViewerDefaultPassword,
   };
-  const initialPassword  = isAutoActive ? DEFAULT_PASSWORD[role] : randomToken(12);
+  const initialPassword  = isAutoActive
+    ? (DEFAULT_PASSWORD[role] ?? config.defaultUserPassword)
+    : randomToken(12);
   const passwordHash     = await hashPassword(initialPassword);
 
   const user = await UserModel.create({
     email: normEmail, passwordHash,
     firstName: firstName.trim(), lastName: lastName.trim(),
     institutionId, status: isAutoActive ? 'active' : 'pending',
+    // Default password → must be changed on first login.
+    mustChangePassword: isAutoActive,
   });
 
   if (role) {
@@ -386,6 +395,7 @@ exports.create = async (body, actor) => {
   return {
     ...mapUser(user),
     roles: roles.map((r) => ({ id: r.id, name: r.name, label: r.label })),
+    institutionName: institution.name,
     // Shown once to the creating super_admin so they can hand it over.
     ...(isAutoActive && { defaultPassword: initialPassword }),
   };
@@ -508,11 +518,17 @@ exports.changePassword = async (id, body, actor) => {
     if (!body.currentPassword) throw ApiError.badRequest('Current password is required.');
     const valid = await comparePassword(body.currentPassword, target.password_hash);
     if (!valid) throw ApiError.badRequest('Current password is incorrect.');
+    if (await comparePassword(body.newPassword, target.password_hash)) {
+      throw ApiError.badRequest('The new password must be different from the current one.');
+    }
   }
 
   const newHash = await hashPassword(body.newPassword);
+  // Own change clears the first-login requirement; a password set by an admin
+  // is known to someone else, so the user must change it on next login.
   await pool.query(
-    'UPDATE users SET password_hash = $1, updated_at = NOW() WHERE id = $2', [newHash, id],
+    'UPDATE users SET password_hash = $1, must_change_password = $3, updated_at = NOW() WHERE id = $2',
+    [newHash, id, !isSelf],
   );
 
   if (!isSelf) {

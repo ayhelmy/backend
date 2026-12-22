@@ -85,6 +85,8 @@ async function buildAuthPayload(userId, accessTokenTtl) {
     email:         user.email,
     institutionId: user.institution_id,
     roles:         roleNames,
+    // While true, authenticate() only lets through the password-change flow.
+    mustChangePassword: !!user.must_change_password,
   }, accessTokenTtl);
   return {
     accessToken,
@@ -98,6 +100,7 @@ async function buildAuthPayload(userId, accessTokenTtl) {
       institutionId: user.institution_id,
       roles:         roles.map((r) => ({ id: r.id, name: r.name, label: r.label })),
       permissions:   [...new Set(roles.flatMap((r) => r.permissions ?? []))],
+      mustChangePassword: !!user.must_change_password,
       lastLoginAt:   user.last_login_at,
       createdAt:     user.created_at,
     },
@@ -372,7 +375,7 @@ exports.resetPassword = async ({ token, password }, req) => {
   const passwordHash = await hashPassword(password);
   await UserModel.update(userId, { status: 'active' }); // re-activate if suspended
   await require('../../config/database').query(
-    'UPDATE users SET password_hash = $1, updated_at = NOW() WHERE id = $2',
+    'UPDATE users SET password_hash = $1, must_change_password = FALSE, updated_at = NOW() WHERE id = $2',
     [passwordHash, userId],
   );
 
@@ -407,6 +410,7 @@ exports.getMe = async (userId) => {
     institutionId: user.institution_id,
     roles:         roles.map((r) => ({ id: r.id, name: r.name, label: r.label })),
     permissions:   [...new Set(roles.flatMap((r) => r.permissions ?? []))],
+    mustChangePassword: !!user.must_change_password,
     lastLoginAt:   user.last_login_at,
     createdAt:     user.created_at,
     updatedAt:     user.updated_at,

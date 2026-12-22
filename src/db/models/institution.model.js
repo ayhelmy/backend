@@ -31,6 +31,23 @@ const InstitutionModel = {
    * then falls back to the primary domain column (AUTH-03).
    * Both active-only; returns first match.
    */
+  /**
+   * Institution for an email domain: exact match first, then parent domains,
+   * so "student.cu.edu.eg" falls back to an institution registered as
+   * "cu.edu.eg".
+   */
+  async findByEmailDomainOrParent(emailDomain) {
+    const labels = String(emailDomain || '').toLowerCase().split('.').filter(Boolean);
+    // Exact domain, then each parent down to two labels. Only domains an
+    // institution actually registered can match, so "edu.eg" etc. never hit.
+    for (let i = 0; labels.length - i >= 2; i++) {
+      // eslint-disable-next-line no-await-in-loop
+      const inst = await this.findByEmailDomain(labels.slice(i).join('.'));
+      if (inst) return inst;
+    }
+    return null;
+  },
+
   async findByEmailDomain(emailDomain) {
     const { rows } = await pool.query(
       `SELECT DISTINCT

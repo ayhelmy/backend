@@ -23,6 +23,8 @@ function signAccess(user, expiresInOverride) {
       email:         user.email,
       institutionId: user.institutionId ?? null,
       roles:         user.roles,        // array of role name strings
+      // Only present when the user must change a default / admin-set password.
+      ...(user.mustChangePassword && { mustChangePassword: true }),
     },
     config.jwt.accessSecret,
     { expiresIn: expiresInOverride || config.jwt.accessExpiresIn },

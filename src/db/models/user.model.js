@@ -10,7 +10,8 @@ const { pool } = require('../../config/database');
 // Columns safe to return to callers (never include password_hash)
 const PUBLIC_COLUMNS = `
   id, email, first_name, last_name, avatar_url, bio,
-  status, institution_id, last_login_at, created_at, updated_at
+  status, institution_id, last_login_at, created_at, updated_at,
+  must_change_password
 `;
 
 const UserModel = {
@@ -49,12 +50,12 @@ const UserModel = {
   },
 
   /** Create a new user. Returns the public columns. */
-  async create({ email, passwordHash, firstName, lastName, institutionId, status = 'pending' }) {
+  async create({ email, passwordHash, firstName, lastName, institutionId, status = 'pending', mustChangePassword = false }) {
     const { rows } = await pool.query(
-      `INSERT INTO users (email, password_hash, first_name, last_name, institution_id, status)
-       VALUES ($1, $2, $3, $4, $5, $6)
+      `INSERT INTO users (email, password_hash, first_name, last_name, institution_id, status, must_change_password)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
        RETURNING ${PUBLIC_COLUMNS}`,
-      [email, passwordHash, firstName, lastName, institutionId, status],
+      [email, passwordHash, firstName, lastName, institutionId, status, mustChangePassword],
     );
     return rows[0];
   },
